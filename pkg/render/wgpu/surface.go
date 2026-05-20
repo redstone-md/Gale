@@ -16,34 +16,34 @@ func makeSurface(inst *wgpu.Instance, desc SurfaceDescriptor) (*wgpu.Surface, er
 
 	switch runtime.GOOS {
 	case "windows":
-		if desc.Win32HWND == 0 {
+		if desc.Win32HWND == nil {
 			return nil, errors.New("wgpu: Win32HWND is required on windows")
 		}
 		sd.WindowsHWND = &wgpu.SurfaceDescriptorFromWindowsHWND{
-			Hinstance: unsafePtr(desc.Win32HINSTANCE),
-			Hwnd:      unsafePtr(desc.Win32HWND),
+			Hinstance: desc.Win32HINSTANCE,
+			Hwnd:      desc.Win32HWND,
 		}
 	case "linux":
 		switch {
-		case desc.WaylandSurface != 0:
+		case desc.WaylandSurface != nil:
 			sd.WaylandSurface = &wgpu.SurfaceDescriptorFromWaylandSurface{
-				Display: unsafePtr(desc.WaylandDisplay),
-				Surface: unsafePtr(desc.WaylandSurface),
+				Display: desc.WaylandDisplay,
+				Surface: desc.WaylandSurface,
 			}
 		case desc.X11Window != 0:
 			sd.XlibWindow = &wgpu.SurfaceDescriptorFromXlibWindow{
-				Display: unsafePtr(desc.X11Display),
+				Display: desc.X11Display,
 				Window:  uint32(desc.X11Window),
 			}
 		default:
 			return nil, errors.New("wgpu: linux requires X11Window or WaylandSurface")
 		}
 	case "darwin":
-		if desc.CocoaWindow == 0 {
+		if desc.CocoaWindow == nil {
 			return nil, errors.New("wgpu: CocoaWindow is required on darwin")
 		}
 		sd.MetalLayer = &wgpu.SurfaceDescriptorFromMetalLayer{
-			Layer: unsafePtr(desc.CocoaWindow),
+			Layer: desc.CocoaWindow,
 		}
 	default:
 		return nil, errors.New("wgpu: unsupported platform " + runtime.GOOS)

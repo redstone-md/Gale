@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"sync"
 	"time"
+	"unsafe"
 
 	"github.com/go-gl/glfw/v3.3/glfw"
 
@@ -324,19 +325,19 @@ func (g *glfwWindow) NativeHandles() (NativeHandles, error) {
 // fields relevant to the current OS are populated; the rest are zero.
 type NativeHandles struct {
 	// Win32HWND is the HWND on Windows.
-	Win32HWND uintptr
+	Win32HWND unsafe.Pointer
 	// Win32HINSTANCE is the HINSTANCE on Windows.
-	Win32HINSTANCE uintptr
+	Win32HINSTANCE unsafe.Pointer
 	// X11Window is the X11 window id on Linux.
 	X11Window uintptr
 	// X11Display is the X11 display pointer on Linux.
-	X11Display uintptr
+	X11Display unsafe.Pointer
 	// CocoaWindow is the NSWindow pointer on macOS.
-	CocoaWindow uintptr
+	CocoaWindow unsafe.Pointer
 	// WaylandSurface is the wl_surface pointer on Wayland.
-	WaylandSurface uintptr
+	WaylandSurface unsafe.Pointer
 	// WaylandDisplay is the wl_display pointer on Wayland.
-	WaylandDisplay uintptr
+	WaylandDisplay unsafe.Pointer
 }
 
 // ErrUnsupportedPlatform is returned by [glfwWindow.NativeHandles] when

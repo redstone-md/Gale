@@ -87,11 +87,11 @@ func TestSolidVertexSizeMatchesShader(t *testing.T) {
 }
 
 func TestNewRejectsZeroSize(t *testing.T) {
-	_, err := New(SurfaceDescriptor{Win32HWND: 1}, 0, 100)
+	_, err := New(SurfaceDescriptor{}, 0, 100)
 	if err == nil {
 		t.Error("expected error for zero width")
 	}
-	_, err = New(SurfaceDescriptor{Win32HWND: 1}, 100, 0)
+	_, err = New(SurfaceDescriptor{}, 100, 0)
 	if err == nil {
 		t.Error("expected error for zero height")
 	}

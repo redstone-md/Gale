@@ -11,6 +11,6 @@ import (
 func nativeHandles(w *glfw.Window) (NativeHandles, error) {
 	hwnd := w.GetWin32Window()
 	return NativeHandles{
-		Win32HWND: uintptr(unsafe.Pointer(hwnd)), //nolint:gosec // GLFW returns a C HWND we forward to native APIs.
+		Win32HWND: unsafe.Pointer(hwnd),
 	}, nil
 }

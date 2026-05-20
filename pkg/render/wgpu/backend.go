@@ -23,13 +23,13 @@ import (
 // specific field groups should be populated; callers typically obtain
 // it from the windowing layer.
 type SurfaceDescriptor struct {
-	Win32HWND      uintptr
-	Win32HINSTANCE uintptr
+	Win32HWND      unsafe.Pointer
+	Win32HINSTANCE unsafe.Pointer
 	X11Window      uintptr
-	X11Display     uintptr
-	CocoaWindow    uintptr
-	WaylandSurface uintptr
-	WaylandDisplay uintptr
+	X11Display     unsafe.Pointer
+	CocoaWindow    unsafe.Pointer
+	WaylandSurface unsafe.Pointer
+	WaylandDisplay unsafe.Pointer
 }
 
 // Pipeline types.

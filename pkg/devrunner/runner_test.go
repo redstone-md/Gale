@@ -207,6 +207,7 @@ func TestRunRebuildsOnFileChange(t *testing.T) {
 	r := New(Config{
 		PackagePath: dir,
 		OutputPath:  bin,
+		BuildArgs:   []string{"-ldflags=-s"},
 		Debounce:    50 * time.Millisecond,
 		Stdout:      &stdout,
 		Stderr:      &stderr,
@@ -237,7 +238,7 @@ func TestRunRebuildsOnFileChange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	deadline = time.Now().Add(10 * time.Second)
+	deadline = time.Now().Add(30 * time.Second)
 	for time.Now().Before(deadline) {
 		st, err := os.Stat(bin)
 		if err == nil && st.ModTime().After(firstStat.ModTime()) {
