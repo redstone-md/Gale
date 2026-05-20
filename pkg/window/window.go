@@ -5,8 +5,8 @@
 // function calls [Register].
 //
 //	import (
-//	    "github.com/gale-ui/gale/pkg/window"
-//	    _ "github.com/gale-ui/gale/pkg/window/glfw"
+//	    "github.com/redstone-md/Gale/pkg/window"
+//	    _ "github.com/redstone-md/Gale/pkg/window/glfw"
 //	)
 //
 // Without any backend imported, [Open] returns a headless stub that

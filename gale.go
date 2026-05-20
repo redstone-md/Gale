@@ -23,10 +23,12 @@
 package gale
 
 import (
-	"github.com/gale-ui/gale/pkg/component"
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/signal"
-	"github.com/gale-ui/gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/animation"
+	"github.com/redstone-md/Gale/pkg/component"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/signal"
+	"github.com/redstone-md/Gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/theme"
 )
 
 // --- Style types ----------------------------------------------------------
@@ -129,6 +131,19 @@ type (
 	PatchKind = component.PatchKind
 
 	TextWeight = component.TextWeight
+	Role       = component.Role
+)
+
+const (
+	RoleNone       = component.RoleNone
+	RoleButton     = component.RoleButton
+	RoleCheckbox   = component.RoleCheckbox
+	RoleTextInput  = component.RoleTextInput
+	RoleStaticText = component.RoleStaticText
+	RoleHeading    = component.RoleHeading
+	RoleImage      = component.RoleImage
+	RoleLink       = component.RoleLink
+	RoleDialog     = component.RoleDialog
 )
 
 // --- Text weight constants -----------------------------------------------
@@ -175,6 +190,11 @@ var (
 	WithStyle  = component.WithStyle
 	MergeStyle = component.MergeStyle
 
+	WithA11yRole  = component.WithA11yRole
+	WithA11yLabel = component.WithA11yLabel
+	WithA11yHint  = component.WithA11yHint
+	WithA11yValue = component.WithA11yValue
+
 	Diff = component.Diff
 )
 
@@ -205,6 +225,16 @@ var Effect = signal.Effect
 // subscribers are notified at most once.
 var Batch = signal.Batch
 
+// WithName configures a signal with a unique name, registering it for state-preserved hot reload.
+func WithName[T any](name string) signal.Option[T] {
+	return signal.WithName[T](name)
+}
+
+var (
+	SaveState = signal.SaveState
+	LoadState = signal.LoadState
+)
+
 // --- Layout primitives ---------------------------------------------------
 
 // LayoutEngine performs flex layout on a tree of nodes converted via
@@ -220,3 +250,25 @@ type LayoutBox = layout.Box
 
 // LayoutConstraints is the measurement envelope passed to a Measure callback.
 type LayoutConstraints = layout.Constraints
+
+// --- Theming primitives --------------------------------------------------
+
+type Theme = theme.Theme
+
+var (
+	ThemeLight   = theme.Light
+	ThemeDark    = theme.Dark
+	CurrentTheme = theme.Current
+)
+
+// --- Animation primitives ------------------------------------------------
+
+type EasingFunc = animation.EasingFunc
+
+var (
+	EaseLinear = animation.Linear
+	EaseIn     = animation.EaseIn
+	EaseOut    = animation.EaseOut
+	EaseInOut  = animation.EaseInOut
+	Animate    = animation.Animate
+)

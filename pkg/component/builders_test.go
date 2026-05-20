@@ -3,8 +3,8 @@ package component
 import (
 	"testing"
 
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/style"
 )
 
 func TestRowForcesDirection(t *testing.T) {
@@ -196,5 +196,45 @@ func TestToLayoutNilSafe(t *testing.T) {
 	var n *Node
 	if n.ToLayout() != nil {
 		t.Error("nil component should produce nil layout")
+	}
+}
+
+func TestAccessibilityAttributes(t *testing.T) {
+	// Text default accessibility
+	t1 := Text("Hello World", TextStyle{Size: 14})
+	if t1.A11yRole != RoleStaticText {
+		t.Errorf("expected RoleStaticText, got %q", t1.A11yRole)
+	}
+	if t1.A11yLabel != "Hello World" {
+		t.Errorf("expected label 'Hello World', got %q", t1.A11yLabel)
+	}
+
+	// Button default accessibility
+	b1 := Button("Click Me")
+	if b1.A11yRole != RoleButton {
+		t.Errorf("expected RoleButton, got %q", b1.A11yRole)
+	}
+	if b1.A11yLabel != "Click Me" {
+		t.Errorf("expected label 'Click Me', got %q", b1.A11yLabel)
+	}
+
+	// Custom Options
+	container := Container(style.Style{},
+		WithA11yRole(RoleCheckbox),
+		WithA11yLabel("Enable Notifications"),
+		WithA11yHint("Toggles push notifications"),
+		WithA11yValue("true"),
+	)
+	if container.A11yRole != RoleCheckbox {
+		t.Errorf("expected RoleCheckbox, got %q", container.A11yRole)
+	}
+	if container.A11yLabel != "Enable Notifications" {
+		t.Errorf("expected label 'Enable Notifications', got %q", container.A11yLabel)
+	}
+	if container.A11yHint != "Toggles push notifications" {
+		t.Errorf("expected hint 'Toggles push notifications', got %q", container.A11yHint)
+	}
+	if container.A11yValue != "true" {
+		t.Errorf("expected value 'true', got %q", container.A11yValue)
 	}
 }

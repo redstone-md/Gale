@@ -14,3 +14,9 @@ bin/
 
 coverage.txt
 coverage.html
+
+# Local runtime state
+state.json
+gale-state.json
+.continuum/
+*.log

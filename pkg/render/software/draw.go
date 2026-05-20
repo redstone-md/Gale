@@ -5,14 +5,14 @@ import (
 	"image/color"
 	"image/draw"
 
-	"golang.org/x/image/font"
 	xdraw "golang.org/x/image/draw"
+	"golang.org/x/image/font"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/image/vector"
 
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/render"
-	"github.com/gale-ui/gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/render"
+	"github.com/redstone-md/Gale/pkg/style"
 )
 
 // execute dispatches a single command to the appropriate rasteriser

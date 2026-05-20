@@ -5,7 +5,7 @@ import (
 
 	wgpu "github.com/rajveermalviya/go-webgpu/wgpu"
 
-	"github.com/gale-ui/gale/pkg/render"
+	"github.com/redstone-md/Gale/pkg/render"
 )
 
 // Compile-time check: Backend satisfies render.Renderer.
@@ -60,6 +60,21 @@ func TestNextPow2(t *testing.T) {
 	for in, want := range cases {
 		if got := nextPow2(in); got != want {
 			t.Errorf("nextPow2(%d) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+func TestAlignUp(t *testing.T) {
+	cases := map[uint64]uint64{
+		0:  0,
+		1:  4,
+		4:  4,
+		5:  8,
+		15: 16,
+	}
+	for in, want := range cases {
+		if got := alignUp(in, 4); got != want {
+			t.Errorf("alignUp(%d, 4) = %d, want %d", in, got, want)
 		}
 	}
 }

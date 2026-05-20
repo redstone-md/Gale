@@ -3,7 +3,7 @@ package component
 import (
 	"testing"
 
-	"github.com/gale-ui/gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/style"
 )
 
 func TestDiffNilNil(t *testing.T) {

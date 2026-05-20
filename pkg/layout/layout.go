@@ -3,7 +3,7 @@ package layout
 import (
 	"math"
 
-	"github.com/gale-ui/gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/style"
 )
 
 // Engine runs flex layout passes. A single Engine value may be reused
@@ -589,7 +589,14 @@ func baseSize(ch *Node, dir style.FlexDirection, parentMain, parentCross float32
 		}
 		return clampNonNegative(s.Height)
 	}
-	return 0
+	if ch.Style.FlexGrow > 0 {
+		return 0
+	}
+	s := intrinsicSize(ch, parentCrossForWidth(dir, parentMain, parentCross), parentCrossForHeight(dir, parentMain, parentCross))
+	if dir.IsRow() {
+		return clampNonNegative(s.Width)
+	}
+	return clampNonNegative(s.Height)
 }
 
 // crossSize determines the cross-axis size for a child. An explicit
@@ -622,7 +629,11 @@ func crossSize(ch *Node, dir style.FlexDirection, parentCross float32, parentAli
 		}
 		return clampCross(ch.Style, dir, s.Width, parentCross)
 	}
-	return 0
+	s := intrinsicSize(ch, parentCrossForWidth(dir, float32(math.Inf(1)), parentCross), parentCrossForHeight(dir, float32(math.Inf(1)), parentCross))
+	if dir.IsRow() {
+		return clampCross(ch.Style, dir, s.Height, parentCross)
+	}
+	return clampCross(ch.Style, dir, s.Width, parentCross)
 }
 
 func absoluteSize(ch *Node, availW, availH float32) (w, h float32) {

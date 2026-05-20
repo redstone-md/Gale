@@ -1,9 +1,9 @@
 package component
 
 import (
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/style"
-	"github.com/gale-ui/gale/pkg/text"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/text"
 )
 
 // Container builds a flexible box without an opinion on direction.
@@ -79,7 +79,9 @@ func OnFocus(fn func(focused bool)) Option {
 // override the fallback.
 func Text(value string, ts TextStyle) *Node {
 	n := &Node{
-		Text: &TextContent{Value: value, Style: ts},
+		Text:      &TextContent{Value: value, Style: ts},
+		A11yRole:  RoleStaticText,
+		A11yLabel: value,
 	}
 	n.Measure = textMeasureFn(value, ts)
 	return n
@@ -100,6 +102,8 @@ func Button(label string, opts ...Option) *Node {
 		Children: []*Node{
 			Text(label, TextStyle{Size: 14, Weight: WeightMedium}),
 		},
+		A11yRole:  RoleButton,
+		A11yLabel: label,
 	}
 	for _, o := range opts {
 		o(n)
@@ -118,6 +122,26 @@ func WithStyle(s style.Style) Option {
 // styling without having to re-declare every field.
 func MergeStyle(s style.Style) Option {
 	return func(n *Node) { mergeStyleInPlace(&n.Style, s) }
+}
+
+// WithA11yRole configures the accessibility role for the node.
+func WithA11yRole(r Role) Option {
+	return func(n *Node) { n.A11yRole = r }
+}
+
+// WithA11yLabel configures the accessibility label (e.g. text spoken by screen readers).
+func WithA11yLabel(l string) Option {
+	return func(n *Node) { n.A11yLabel = l }
+}
+
+// WithA11yHint configures the accessibility hint (describing the action result).
+func WithA11yHint(h string) Option {
+	return func(n *Node) { n.A11yHint = h }
+}
+
+// WithA11yValue configures the current value (e.g. checkbox state or input text).
+func WithA11yValue(v string) Option {
+	return func(n *Node) { n.A11yValue = v }
 }
 
 // Spacer is a flexible empty box that takes up free space along the

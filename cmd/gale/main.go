@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/gale-ui/gale/pkg/devrunner"
+	"github.com/redstone-md/Gale/pkg/devrunner"
 )
 
 func main() {
@@ -96,7 +96,10 @@ func buildCmd(args []string) int {
 		fmt.Fprintf(os.Stderr, "gale build: %v\n", err)
 		return 1
 	}
-	cmd := exec.Command("go", "build", "-o", *out, pkg)
+	buildArgs := []string{"build", "-o", *out}
+	buildArgs = append(buildArgs, devrunner.BuildArgsForRuntime(nil)...)
+	buildArgs = append(buildArgs, pkg)
+	cmd := exec.Command("go", buildArgs...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {

@@ -11,7 +11,7 @@
 // production.
 package layout
 
-import "github.com/gale-ui/gale/pkg/style"
+import "github.com/redstone-md/Gale/pkg/style"
 
 // Size is a 2D dimension in device-independent pixels.
 type Size struct {

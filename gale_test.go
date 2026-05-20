@@ -2,8 +2,9 @@ package gale_test
 
 import (
 	"testing"
+	"time"
 
-	"github.com/gale-ui/gale"
+	"github.com/redstone-md/Gale"
 )
 
 // TestDesignDocExample reproduces the API surface promised by DESIGN.md
@@ -100,5 +101,41 @@ func TestLayoutIntegration(t *testing.T) {
 
 	if got := lt.Children[1].Layout.Width; got != 140 {
 		t.Errorf("middle width = %v, want 140 (300-80-60-2*gap)", got)
+	}
+}
+
+func TestPhase3Integration(t *testing.T) {
+	// 1. Accessibility attributes
+	btn := gale.Button("Click Me", gale.WithA11yHint("Triggers an action"))
+	if btn.A11yRole != gale.RoleButton {
+		t.Errorf("expected RoleButton, got %q", btn.A11yRole)
+	}
+	if btn.A11yLabel != "Click Me" {
+		t.Errorf("expected label 'Click Me', got %q", btn.A11yLabel)
+	}
+	if btn.A11yHint != "Triggers an action" {
+		t.Errorf("expected hint 'Triggers an action', got %q", btn.A11yHint)
+	}
+
+	// 2. Theming
+	gale.CurrentTheme.Set(gale.ThemeDark)
+	if gale.CurrentTheme.Get().Background != gale.ThemeDark.Background {
+		t.Errorf("expected dark background, got %v", gale.CurrentTheme.Get().Background)
+	}
+	gale.CurrentTheme.Set(gale.ThemeLight)
+	if gale.CurrentTheme.Get().Background != gale.ThemeLight.Background {
+		t.Errorf("expected light background, got %v", gale.CurrentTheme.Get().Background)
+	}
+
+	// 3. Animations
+	sig := gale.NewSignal[float32](0.0)
+	done := gale.Animate(sig, 100.0, 50*time.Millisecond, gale.EaseLinear)
+	select {
+	case <-done:
+		if sig.Get() != 100.0 {
+			t.Errorf("expected animated value to reach 100.0, got %v", sig.Get())
+		}
+	case <-time.After(300 * time.Millisecond):
+		t.Fatal("animation timed out")
 	}
 }

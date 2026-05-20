@@ -1,10 +1,10 @@
 package render
 
 import (
-	"github.com/gale-ui/gale/pkg/component"
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/style"
-	"github.com/gale-ui/gale/pkg/text"
+	"github.com/redstone-md/Gale/pkg/component"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/text"
 )
 
 // Build flattens a laid-out tree into the ordered draw command stream a

@@ -166,6 +166,16 @@ func (r *Runner) Run(ctx context.Context) error {
 func (r *Runner) build() error {
 	pkg := r.cfg.PackagePath
 	dir := ""
+	output := r.cfg.OutputPath
+	if !filepath.IsAbs(output) {
+		abs, err := filepath.Abs(output)
+		if err == nil {
+			output = abs
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(output), 0o755); err != nil {
+		return fmt.Errorf("create output directory: %w", err)
+	}
 	// If PackagePath looks like a filesystem path, run `go build` from
 	// inside that directory and pass "." so Go resolves it against the
 	// package's own go.mod rather than the runner's.
@@ -176,8 +186,8 @@ func (r *Runner) build() error {
 			pkg = "."
 		}
 	}
-	args := []string{"build", "-o", r.cfg.OutputPath}
-	args = append(args, r.cfg.BuildArgs...)
+	args := []string{"build", "-o", output}
+	args = append(args, BuildArgsForRuntime(r.cfg.BuildArgs)...)
 	args = append(args, pkg)
 	cmd := exec.Command("go", args...)
 	cmd.Stdout = r.cfg.Stdout
@@ -228,7 +238,7 @@ func (r *Runner) resolveWatchRoots() ([]string, error) {
 	if len(r.cfg.WatchRoots) > 0 {
 		return r.cfg.WatchRoots, nil
 	}
-	root, err := filepath.Abs(r.cfg.PackagePath)
+	root, err := r.watchRoot()
 	if err != nil {
 		return nil, err
 	}
@@ -267,6 +277,26 @@ func (r *Runner) resolveWatchRoots() ([]string, error) {
 		return nil, errors.New("devrunner: no Go directories found to watch")
 	}
 	return dirs, nil
+}
+
+func (r *Runner) watchRoot() (string, error) {
+	root, err := filepath.Abs(r.cfg.PackagePath)
+	if err != nil {
+		return "", err
+	}
+	if info, statErr := os.Stat(root); statErr != nil || !info.IsDir() {
+		return root, nil
+	}
+
+	for dir := root; ; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return root, nil
+		}
+	}
 }
 
 func isGoSource(path string) bool {

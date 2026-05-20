@@ -3,7 +3,7 @@ package component
 import (
 	"sync"
 
-	"github.com/gale-ui/gale/pkg/text"
+	"github.com/redstone-md/Gale/pkg/text"
 )
 
 var (

@@ -1,8 +1,8 @@
-// Package glfw provides a [github.com/gale-ui/gale/pkg/window]
+// Package glfw provides a [github.com/redstone-md/Gale/pkg/window]
 // backend implemented on top of GLFW 3.3 through go-gl bindings. Import
 // this package for side effects:
 //
-//	import _ "github.com/gale-ui/gale/pkg/window/glfw"
+//	import _ "github.com/redstone-md/Gale/pkg/window/glfw"
 //
 // The init function registers the backend so a subsequent
 // [window.Open] picks it up.
@@ -19,10 +19,11 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/go-gl/glfw/v3.3/glfw"
 
-	"github.com/gale-ui/gale/pkg/window"
+	"github.com/redstone-md/Gale/pkg/window"
 )
 
 func init() {
@@ -50,6 +51,7 @@ type glfwWindow struct {
 	onEvent  []func(window.Event)
 	onResize []func(int, int)
 	closed   bool
+	doneChan chan struct{}
 }
 
 func open(cfg window.Config) (window.Window, error) {
@@ -73,7 +75,10 @@ func open(cfg window.Config) (window.Window, error) {
 		w.SetSizeLimits(cfg.MinWidth, cfg.MinHeight, glfw.DontCare, glfw.DontCare)
 	}
 
-	gw := &glfwWindow{win: w}
+	gw := &glfwWindow{
+		win:      w,
+		doneChan: make(chan struct{}),
+	}
 	gw.installCallbacks()
 	return gw, nil
 }
@@ -202,26 +207,96 @@ func (g *glfwWindow) SetSize(w, h int) {
 	g.win.SetSize(w, h)
 }
 
+var (
+	activeWindows   = make(map[*glfwWindow]func())
+	activeWindowsMu sync.Mutex
+	loopStarted     bool
+)
+
 func (g *glfwWindow) Close() {
 	g.mu.Lock()
-	g.closed = true
+	if !g.closed {
+		g.closed = true
+		select {
+		case <-g.doneChan:
+		default:
+			close(g.doneChan)
+		}
+	}
 	g.mu.Unlock()
 	g.win.SetShouldClose(true)
 }
 
 func (g *glfwWindow) Run(draw func()) error {
-	defer g.cleanup()
-	for !g.win.ShouldClose() {
-		glfw.PollEvents()
-		if draw != nil {
-			draw()
+	activeWindowsMu.Lock()
+	activeWindows[g] = draw
+	isMain := !loopStarted
+	if isMain {
+		loopStarted = true
+	}
+	activeWindowsMu.Unlock()
+
+	if isMain {
+		defer func() {
+			activeWindowsMu.Lock()
+			loopStarted = false
+			activeWindowsMu.Unlock()
+		}()
+
+		for {
+			glfw.WaitEventsTimeout(frameInterval.Seconds())
+
+			activeWindowsMu.Lock()
+			if len(activeWindows) == 0 {
+				activeWindowsMu.Unlock()
+				break
+			}
+
+			// Copy keys to avoid concurrent modification
+			windowsToDraw := make(map[*glfwWindow]func())
+			for w, d := range activeWindows {
+				windowsToDraw[w] = d
+			}
+			activeWindowsMu.Unlock()
+
+			for w, d := range windowsToDraw {
+				if w.win.ShouldClose() {
+					w.cleanup()
+
+					activeWindowsMu.Lock()
+					delete(activeWindows, w)
+					activeWindowsMu.Unlock()
+
+					select {
+					case <-w.doneChan:
+					default:
+						close(w.doneChan)
+					}
+					continue
+				}
+
+				if d != nil {
+					d()
+				}
+			}
 		}
+	} else {
+		<-g.doneChan
 	}
 	return nil
 }
 
+const targetFrameRate = 30
+
+var frameInterval = time.Second / targetFrameRate
+
 func (g *glfwWindow) cleanup() {
-	g.win.Destroy()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.win != nil {
+		g.win.Destroy()
+		g.win = nil
+	}
 }
 
 func (g *glfwWindow) OnEvent(fn func(window.Event)) {

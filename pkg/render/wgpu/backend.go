@@ -2,25 +2,20 @@
 // via the go-webgpu cgo bindings. It targets the desktop wgpu-native
 // build of WebGPU so the same Go code runs on D3D12 on Windows, Metal
 // on macOS, and Vulkan on Linux without further configuration.
-//
-// The backend is intentionally limited to solid and rounded rectangles
-// in its first release; text rasterisation will land alongside the
-// glyph-atlas integration in a follow-up package. Until that arrives,
-// CmdText commands are silently dropped here — application code that
-// needs text on the GPU path should also use the software renderer to
-// composite the affected layer.
 package wgpu
 
 import (
 	"errors"
 	"fmt"
+	"os"
 	"unsafe"
 
 	wgpu "github.com/rajveermalviya/go-webgpu/wgpu"
 
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/render"
-	"github.com/gale-ui/gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/render"
+	"github.com/redstone-md/Gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/text"
 )
 
 // SurfaceDescriptor carries the native window handles needed to attach
@@ -37,6 +32,14 @@ type SurfaceDescriptor struct {
 	WaylandDisplay uintptr
 }
 
+// Pipeline types.
+const (
+	pipelineNone = iota
+	pipelineSolid
+	pipelineRounded
+	pipelineText
+)
+
 // Backend is the wgpu-backed [render.Renderer].
 type Backend struct {
 	instance *wgpu.Instance
@@ -45,25 +48,47 @@ type Backend struct {
 	queue    *wgpu.Queue
 	surface  *wgpu.Surface
 
-	swapChain     *wgpu.SwapChain
-	swapDesc      wgpu.SwapChainDescriptor
-	swapValid     bool
-	format        wgpu.TextureFormat
-	alphaMode     wgpu.CompositeAlphaMode
+	swapChain   *wgpu.SwapChain
+	swapDesc    wgpu.SwapChainDescriptor
+	swapValid   bool
+	format      wgpu.TextureFormat
+	alphaMode   wgpu.CompositeAlphaMode
+	presentMode wgpu.PresentMode
 
-	solidPipeline *wgpu.RenderPipeline
-	bindLayout    *wgpu.BindGroupLayout
+	solidPipeline   *wgpu.RenderPipeline
+	roundedPipeline *wgpu.RenderPipeline
+	textPipeline    *wgpu.RenderPipeline
+
+	bindLayout          *wgpu.BindGroupLayout
+	textBindGroupLayout *wgpu.BindGroupLayout
+
 	uniformBuf    *wgpu.Buffer
 	bindGroup     *wgpu.BindGroup
+	textBindGroup *wgpu.BindGroup
 
 	vertexBuf    *wgpu.Buffer
 	vertexBufCap uint64
+	vertexBufPos uint64
 
-	vertices []solidVertex
+	roundedBuf    *wgpu.Buffer
+	roundedBufCap uint64
+	roundedBufPos uint64
 
-	currentView *wgpu.TextureView
-	encoder     *wgpu.CommandEncoder
-	pass        *wgpu.RenderPassEncoder
+	textBuf     *wgpu.Buffer
+	textBufCap  uint64
+	textBufPos  uint64
+	retiredBufs []*wgpu.Buffer
+
+	atlas *GlyphAtlas
+
+	vertices        []solidVertex
+	roundedVertices []roundedVertex
+	textVertices    []textVertex
+
+	currentView    *wgpu.TextureView
+	encoder        *wgpu.CommandEncoder
+	pass           *wgpu.RenderPassEncoder
+	activePipeline int
 }
 
 // solidVertex is the per-vertex data uploaded for the solid rect
@@ -75,6 +100,25 @@ type solidVertex struct {
 
 const solidVertexSize = uint64(unsafe.Sizeof(solidVertex{}))
 
+type roundedVertex struct {
+	x, y        float32
+	r, g, b, a  float32
+	cx, cy      float32
+	hw, hh      float32
+	radius      float32
+	strokeWidth float32
+}
+
+const roundedVertexSize = uint64(unsafe.Sizeof(roundedVertex{}))
+
+type textVertex struct {
+	x, y       float32
+	u, v       float32
+	r, g, b, a float32
+}
+
+const textVertexSize = uint64(unsafe.Sizeof(textVertex{}))
+
 // ErrAlreadyClosed is returned by [Backend.Close] if it has already run.
 var ErrAlreadyClosed = errors.New("wgpu: backend already closed")
 
@@ -85,6 +129,7 @@ func New(desc SurfaceDescriptor, width, height uint32) (*Backend, error) {
 	if width == 0 || height == 0 {
 		return nil, errors.New("wgpu: width and height must be > 0")
 	}
+	wgpu.SetLogLevel(wgpu.LogLevel_Error)
 	inst := wgpu.CreateInstance(nil)
 	if inst == nil {
 		return nil, errors.New("wgpu: CreateInstance returned nil")
@@ -115,20 +160,38 @@ func New(desc SurfaceDescriptor, width, height uint32) (*Backend, error) {
 	}
 	queue := device.GetQueue()
 
-	caps := surface.GetCapabilities(adapter)
-	format := pickFormat(caps.Formats)
-	alphaMode := pickAlphaMode(caps.AlphaModes)
+	format := surface.GetPreferredFormat(adapter)
+	if format == wgpu.TextureFormat_Undefined {
+		format = wgpu.TextureFormat_BGRA8Unorm
+	}
 
 	b := &Backend{
-		instance:  inst,
-		adapter:   adapter,
-		device:    device,
-		queue:     queue,
-		surface:   surface,
-		format:    format,
-		alphaMode: alphaMode,
+		instance:    inst,
+		adapter:     adapter,
+		device:      device,
+		queue:       queue,
+		surface:     surface,
+		format:      format,
+		alphaMode:   wgpu.CompositeAlphaMode_Opaque,
+		presentMode: wgpu.PresentMode_Fifo,
 	}
+
+	atlas, err := NewGlyphAtlas(device, queue, 1024, 1024)
+	if err != nil {
+		b.Close()
+		return nil, fmt.Errorf("wgpu: create glyph atlas: %w", err)
+	}
+	b.atlas = atlas
+
 	if err := b.buildSolidPipeline(); err != nil {
+		b.Close()
+		return nil, err
+	}
+	if err := b.buildRoundedPipeline(); err != nil {
+		b.Close()
+		return nil, err
+	}
+	if err := b.buildTextPipeline(); err != nil {
 		b.Close()
 		return nil, err
 	}
@@ -151,17 +214,41 @@ func (b *Backend) Close() error {
 	if b.vertexBuf != nil {
 		b.vertexBuf.Release()
 	}
+	if b.roundedBuf != nil {
+		b.roundedBuf.Release()
+	}
+	if b.textBuf != nil {
+		b.textBuf.Release()
+	}
+	for _, buf := range b.retiredBufs {
+		buf.Release()
+	}
 	if b.uniformBuf != nil {
 		b.uniformBuf.Release()
 	}
 	if b.bindGroup != nil {
 		b.bindGroup.Release()
 	}
+	if b.textBindGroup != nil {
+		b.textBindGroup.Release()
+	}
 	if b.bindLayout != nil {
 		b.bindLayout.Release()
 	}
+	if b.textBindGroupLayout != nil {
+		b.textBindGroupLayout.Release()
+	}
 	if b.solidPipeline != nil {
 		b.solidPipeline.Release()
+	}
+	if b.roundedPipeline != nil {
+		b.roundedPipeline.Release()
+	}
+	if b.textPipeline != nil {
+		b.textPipeline.Release()
+	}
+	if b.atlas != nil {
+		b.atlas.Close()
 	}
 	if b.surface != nil {
 		b.surface.Release()
@@ -200,10 +287,15 @@ func (b *Backend) configureSwapChain(width, height uint32) error {
 		Format:      b.format,
 		Width:       width,
 		Height:      height,
-		PresentMode: wgpu.PresentMode_Fifo,
+		PresentMode: b.presentMode,
 		AlphaMode:   b.alphaMode,
 	}
 	chain, err := b.device.CreateSwapChain(b.surface, &b.swapDesc)
+	if err != nil && b.swapDesc.PresentMode != wgpu.PresentMode_Fifo {
+		// Fifo is the WebGPU baseline mode and the safest final fallback.
+		b.swapDesc.PresentMode = wgpu.PresentMode_Fifo
+		chain, err = b.device.CreateSwapChain(b.surface, &b.swapDesc)
+	}
 	if err != nil {
 		b.swapValid = false
 		return fmt.Errorf("wgpu: create swap chain: %w", err)
@@ -231,8 +323,6 @@ func (b *Backend) Begin(viewport layout.Box) {
 
 	view, err := b.swapChain.GetCurrentTextureView()
 	if err != nil {
-		// Acquire failed (e.g., outdated swap chain). Drop the frame
-		// and rebuild on the next one.
 		b.swapValid = false
 		return
 	}
@@ -258,27 +348,38 @@ func (b *Backend) Begin(viewport layout.Box) {
 			},
 		},
 	})
-	b.pass.SetPipeline(b.solidPipeline)
-	b.pass.SetBindGroup(0, b.bindGroup, nil)
 
+	b.activePipeline = pipelineNone
+	b.vertexBufPos = 0
+	b.roundedBufPos = 0
+	b.textBufPos = 0
 	b.vertices = b.vertices[:0]
+	b.roundedVertices = b.roundedVertices[:0]
+	b.textVertices = b.textVertices[:0]
 }
 
-// Submit translates a draw list into vertex data and queues a single
-// draw call. Commands that the backend does not yet support
-// (CmdText, CmdPushClip, CmdPopClip) are skipped.
+// Submit translates a draw list into vertex data and queues draws.
 func (b *Backend) Submit(list *render.DrawList) {
 	for _, cmd := range list.Commands {
 		switch cmd.Kind {
 		case render.CmdRect:
+			b.setPipeline(pipelineSolid)
 			b.emitSolidQuad(cmd.Box, cmd.Fill)
 		case render.CmdRoundedRect:
-			// First pass: fall back to a sharp solid quad. The rounded
-			// pipeline lives in shaders.go and will replace this once
-			// the bind layout is generalised to per-instance uniforms.
 			if !cmd.Fill.IsTransparent() {
+				b.setPipeline(pipelineSolid)
 				b.emitSolidQuad(cmd.Box, cmd.Fill)
 			}
+			if cmd.StrokeWidth > 0 && !cmd.Stroke.IsTransparent() {
+				b.setPipeline(pipelineSolid)
+				b.emitRectStroke(cmd.Box, cmd.Stroke, cmd.StrokeWidth)
+			}
+		case render.CmdText:
+			if cmd.Text == "" || cmd.TextFont == nil {
+				continue
+			}
+			b.setPipeline(pipelineText)
+			b.emitText(cmd)
 		}
 	}
 }
@@ -288,12 +389,10 @@ func (b *Backend) End() {
 	if b.pass == nil || b.encoder == nil {
 		return
 	}
-	if len(b.vertices) > 0 {
-		b.uploadVertices()
-		b.pass.SetVertexBuffer(0, b.vertexBuf, 0, uint64(len(b.vertices))*solidVertexSize)
-		b.pass.Draw(uint32(len(b.vertices)), 1, 0, 0)
+	b.flush()
+	if err := b.pass.End(); err != nil {
+		fmt.Fprintf(os.Stderr, "%v\n", err)
 	}
-	b.pass.End()
 	b.pass.Release()
 	b.pass = nil
 
@@ -311,6 +410,71 @@ func (b *Backend) End() {
 	if b.currentView != nil {
 		b.currentView.Release()
 		b.currentView = nil
+	}
+	b.releaseRetiredBuffers()
+}
+
+func (b *Backend) setPipeline(p int) {
+	if b.activePipeline == p {
+		return
+	}
+	b.flush()
+	b.activePipeline = p
+	if b.pass == nil {
+		return
+	}
+	switch p {
+	case pipelineSolid:
+		b.pass.SetPipeline(b.solidPipeline)
+		b.pass.SetBindGroup(0, b.bindGroup, nil)
+	case pipelineRounded:
+		b.pass.SetPipeline(b.roundedPipeline)
+		b.pass.SetBindGroup(0, b.bindGroup, nil)
+	case pipelineText:
+		b.pass.SetPipeline(b.textPipeline)
+		b.pass.SetBindGroup(0, b.bindGroup, nil)
+		b.pass.SetBindGroup(1, b.textBindGroup, nil)
+	}
+}
+
+func (b *Backend) flush() {
+	if b.pass == nil {
+		return
+	}
+	switch b.activePipeline {
+	case pipelineSolid:
+		if len(b.vertices) > 0 {
+			buf, offset, size, ok := b.uploadSolidBatch()
+			if !ok {
+				b.vertices = b.vertices[:0]
+				return
+			}
+			b.pass.SetVertexBuffer(0, buf, offset, size)
+			b.pass.Draw(uint32(len(b.vertices)), 1, 0, 0)
+			b.vertices = b.vertices[:0]
+		}
+	case pipelineRounded:
+		if len(b.roundedVertices) > 0 {
+			buf, offset, size, ok := b.uploadRoundedBatch()
+			if !ok {
+				b.roundedVertices = b.roundedVertices[:0]
+				return
+			}
+			b.pass.SetVertexBuffer(0, buf, offset, size)
+			b.pass.Draw(uint32(len(b.roundedVertices)), 1, 0, 0)
+			b.roundedVertices = b.roundedVertices[:0]
+		}
+	case pipelineText:
+		if len(b.textVertices) > 0 {
+			buf, offset, size, ok := b.uploadTextBatch()
+			if !ok {
+				b.textVertices = b.textVertices[:0]
+				return
+			}
+			b.pass.SetVertexBuffer(0, buf, offset, size)
+			b.pass.Draw(uint32(len(b.textVertices)), 1, 0, 0)
+			b.textVertices = b.textVertices[:0]
+		}
 	}
 }
 
@@ -331,31 +495,162 @@ func (b *Backend) emitSolidQuad(box layout.Box, c style.Color) {
 	)
 }
 
-func (b *Backend) uploadVertices() {
-	size := uint64(len(b.vertices)) * solidVertexSize
-	if b.vertexBuf == nil || size > b.vertexBufCap {
-		if b.vertexBuf != nil {
-			b.vertexBuf.Release()
+func (b *Backend) emitRectStroke(box layout.Box, c style.Color, width float32) {
+	if c.IsTransparent() || width <= 0 || box.Width <= 0 || box.Height <= 0 {
+		return
+	}
+	if width > box.Width/2 {
+		width = box.Width / 2
+	}
+	if width > box.Height/2 {
+		width = box.Height / 2
+	}
+	b.emitSolidQuad(layout.Box{X: box.X, Y: box.Y, Width: box.Width, Height: width}, c)
+	b.emitSolidQuad(layout.Box{X: box.X, Y: box.Y + box.Height - width, Width: box.Width, Height: width}, c)
+	b.emitSolidQuad(layout.Box{X: box.X, Y: box.Y + width, Width: width, Height: box.Height - width*2}, c)
+	b.emitSolidQuad(layout.Box{X: box.X + box.Width - width, Y: box.Y + width, Width: width, Height: box.Height - width*2}, c)
+}
+
+func (b *Backend) emitRoundedQuad(box layout.Box, c style.Color, radius, stroke float32) {
+	if c.IsTransparent() {
+		return
+	}
+	r, g, bb, a := c.RGBAFloat()
+	x0, y0 := box.X, box.Y
+	x1, y1 := box.X+box.Width, box.Y+box.Height
+
+	hw := box.Width / 2
+	hh := box.Height / 2
+	cx := box.X + hw
+	cy := box.Y + hh
+
+	clampedRadius := clampRadius(box, radius)
+
+	b.roundedVertices = append(b.roundedVertices,
+		roundedVertex{x: x0, y: y0, r: r, g: g, b: bb, a: a, cx: cx, cy: cy, hw: hw, hh: hh, radius: clampedRadius, strokeWidth: stroke},
+		roundedVertex{x: x1, y: y0, r: r, g: g, b: bb, a: a, cx: cx, cy: cy, hw: hw, hh: hh, radius: clampedRadius, strokeWidth: stroke},
+		roundedVertex{x: x0, y: y1, r: r, g: g, b: bb, a: a, cx: cx, cy: cy, hw: hw, hh: hh, radius: clampedRadius, strokeWidth: stroke},
+		roundedVertex{x: x1, y: y0, r: r, g: g, b: bb, a: a, cx: cx, cy: cy, hw: hw, hh: hh, radius: clampedRadius, strokeWidth: stroke},
+		roundedVertex{x: x1, y: y1, r: r, g: g, b: bb, a: a, cx: cx, cy: cy, hw: hw, hh: hh, radius: clampedRadius, strokeWidth: stroke},
+		roundedVertex{x: x0, y: y1, r: r, g: g, b: bb, a: a, cx: cx, cy: cy, hw: hw, hh: hh, radius: clampedRadius, strokeWidth: stroke},
+	)
+}
+
+func (b *Backend) emitText(cmd render.Command) {
+	face := cmd.TextFont.Face(cmd.TextSize, int(cmd.TextWeight))
+	metrics := face.Metrics()
+
+	curX := cmd.Box.X
+	curY := cmd.Box.Y + text.Px(metrics.Ascent)
+
+	r, g, bb, a := cmd.TextColor.RGBAFloat()
+
+	var prevRune rune
+	hasPrev := false
+
+	for _, ch := range cmd.Text {
+		if hasPrev {
+			kern := face.Kern(prevRune, ch)
+			curX += text.Px(kern)
 		}
-		// Allocate with headroom so we are not reallocating on every
-		// frame in the steady state.
-		cap := nextPow2(size * 2)
-		buf, err := b.device.CreateBuffer(&wgpu.BufferDescriptor{
-			Label: "gale-vertex",
-			Size:  cap,
+
+		gInfo := b.atlas.Get(cmd.TextFont, cmd.TextSize, int(cmd.TextWeight), ch)
+		if gInfo.Width > 0 && gInfo.Height > 0 {
+			x0 := curX + float32(gInfo.OffsetX)
+			y0 := curY + float32(gInfo.OffsetY)
+			x1 := x0 + float32(gInfo.Width)
+			y1 := y0 + float32(gInfo.Height)
+
+			b.textVertices = append(b.textVertices,
+				textVertex{x: x0, y: y0, u: gInfo.U0, v: gInfo.V0, r: r, g: g, b: bb, a: a},
+				textVertex{x: x1, y: y0, u: gInfo.U1, v: gInfo.V0, r: r, g: g, b: bb, a: a},
+				textVertex{x: x0, y: y1, u: gInfo.U0, v: gInfo.V1, r: r, g: g, b: bb, a: a},
+				textVertex{x: x1, y: y0, u: gInfo.U1, v: gInfo.V0, r: r, g: g, b: bb, a: a},
+				textVertex{x: x1, y: y1, u: gInfo.U1, v: gInfo.V1, r: r, g: g, b: bb, a: a},
+				textVertex{x: x0, y: y1, u: gInfo.U0, v: gInfo.V1, r: r, g: g, b: bb, a: a},
+			)
+		}
+		curX += gInfo.Advance
+		prevRune = ch
+		hasPrev = true
+	}
+}
+
+func (b *Backend) uploadSolidBatch() (*wgpu.Buffer, uint64, uint64, bool) {
+	size := uint64(len(b.vertices)) * solidVertexSize
+	if size == 0 {
+		return nil, 0, 0, false
+	}
+	bytes := unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(b.vertices))), size)
+	buf, offset, ok := b.uploadVertexRange(&b.vertexBuf, &b.vertexBufCap, &b.vertexBufPos, "gale-vertex", size, bytes)
+	return buf, offset, size, ok
+}
+
+func (b *Backend) uploadRoundedBatch() (*wgpu.Buffer, uint64, uint64, bool) {
+	size := uint64(len(b.roundedVertices)) * roundedVertexSize
+	if size == 0 {
+		return nil, 0, 0, false
+	}
+	bytes := unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(b.roundedVertices))), size)
+	buf, offset, ok := b.uploadVertexRange(&b.roundedBuf, &b.roundedBufCap, &b.roundedBufPos, "gale-rounded-vertex", size, bytes)
+	return buf, offset, size, ok
+}
+
+func (b *Backend) uploadTextBatch() (*wgpu.Buffer, uint64, uint64, bool) {
+	size := uint64(len(b.textVertices)) * textVertexSize
+	if size == 0 {
+		return nil, 0, 0, false
+	}
+	bytes := unsafe.Slice((*byte)(unsafe.Pointer(unsafe.SliceData(b.textVertices))), size)
+	buf, offset, ok := b.uploadVertexRange(&b.textBuf, &b.textBufCap, &b.textBufPos, "gale-text-vertex", size, bytes)
+	return buf, offset, size, ok
+}
+
+func (b *Backend) uploadVertexRange(buf **wgpu.Buffer, cap, pos *uint64, label string, size uint64, bytes []byte) (*wgpu.Buffer, uint64, bool) {
+	needed := alignUp(*pos, 4) + size
+	if *buf == nil || needed > *cap {
+		if *buf != nil {
+			b.retireBuffer(*buf)
+		}
+		newCap := nextPow2(size * 2)
+		if *cap*2 > newCap {
+			newCap = *cap * 2
+		}
+		created, err := b.device.CreateBuffer(&wgpu.BufferDescriptor{
+			Label: label,
+			Size:  newCap,
 			Usage: wgpu.BufferUsage_Vertex | wgpu.BufferUsage_CopyDst,
 		})
 		if err != nil {
-			return
+			return nil, 0, false
 		}
-		b.vertexBuf = buf
-		b.vertexBufCap = cap
+		*buf = created
+		*cap = newCap
+		*pos = 0
 	}
-	bytes := unsafe.Slice(
-		(*byte)(unsafe.Pointer(unsafe.SliceData(b.vertices))),
-		size,
-	)
-	_ = b.queue.WriteBuffer(b.vertexBuf, 0, bytes)
+
+	offset := alignUp(*pos, 4)
+	if offset+size > *cap {
+		return nil, 0, false
+	}
+	if err := b.queue.WriteBuffer(*buf, offset, bytes); err != nil {
+		return nil, 0, false
+	}
+	*pos = offset + size
+	return *buf, offset, true
+}
+
+func (b *Backend) retireBuffer(buf *wgpu.Buffer) {
+	if buf != nil {
+		b.retiredBufs = append(b.retiredBufs, buf)
+	}
+}
+
+func (b *Backend) releaseRetiredBuffers() {
+	for _, buf := range b.retiredBufs {
+		buf.Release()
+	}
+	b.retiredBufs = b.retiredBufs[:0]
 }
 
 func (b *Backend) writeUniforms(w, h float32) {
@@ -397,4 +692,29 @@ func nextPow2(n uint64) uint64 {
 		p <<= 1
 	}
 	return p
+}
+
+func alignUp(v, alignment uint64) uint64 {
+	if alignment == 0 {
+		return v
+	}
+	rem := v % alignment
+	if rem == 0 {
+		return v
+	}
+	return v + alignment - rem
+}
+
+func clampRadius(box layout.Box, r float32) float32 {
+	half := box.Width / 2
+	if box.Height/2 < half {
+		half = box.Height / 2
+	}
+	if r > half {
+		r = half
+	}
+	if r < 0 {
+		r = 0
+	}
+	return r
 }

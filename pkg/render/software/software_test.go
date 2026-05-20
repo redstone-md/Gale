@@ -4,10 +4,10 @@ import (
 	"image/color"
 	"testing"
 
-	"github.com/gale-ui/gale/pkg/component"
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/render"
-	"github.com/gale-ui/gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/component"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/render"
+	"github.com/redstone-md/Gale/pkg/style"
 )
 
 func buildAndSubmit(t *testing.T, tree *component.Node, viewport layout.Size) *Backend {

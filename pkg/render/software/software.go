@@ -14,8 +14,8 @@ package software
 import (
 	"image"
 
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/render"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/render"
 )
 
 // Backend is a pure-Go implementation of [render.Renderer] that paints

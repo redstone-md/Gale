@@ -3,9 +3,9 @@ package render
 import (
 	"testing"
 
-	"github.com/gale-ui/gale/pkg/component"
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/component"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/style"
 )
 
 func runLayout(root *component.Node, container layout.Size) *layout.Node {

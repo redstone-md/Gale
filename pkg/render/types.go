@@ -10,9 +10,9 @@
 package render
 
 import (
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/style"
-	"github.com/gale-ui/gale/pkg/text"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/text"
 )
 
 // CommandKind enumerates the draw operations a [Renderer] must support.

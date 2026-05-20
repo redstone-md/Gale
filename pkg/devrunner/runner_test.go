@@ -29,14 +29,14 @@ func setupTempModule(t *testing.T, mainContent string) string {
 
 func TestIsGoSource(t *testing.T) {
 	cases := map[string]bool{
-		"main.go":               true,
-		"sub/x.go":               true,
-		"sub/x_test.go":          true,
-		"sub/.x.go.swp":          false,
-		"sub/.swap.go":           false,
-		"sub/x.go~":              false,
-		"sub/x.txt":              false,
-		"sub/main":               false,
+		"main.go":       true,
+		"sub/x.go":      true,
+		"sub/x_test.go": true,
+		"sub/.x.go.swp": false,
+		"sub/.swap.go":  false,
+		"sub/x.go~":     false,
+		"sub/x.txt":     false,
+		"sub/main":      false,
 	}
 	for in, want := range cases {
 		if got := isGoSource(in); got != want {
@@ -80,8 +80,8 @@ func TestResolveWatchRootsDiscoversGoDirs(t *testing.T) {
 	}
 
 	want := map[string]bool{
-		dir:                                   true,
-		filepath.Join(dir, "internal"):        true,
+		dir:                            true,
+		filepath.Join(dir, "internal"): true,
 	}
 	if len(got) != len(want) {
 		t.Errorf("expected %d watch roots, got %d: %v", len(want), len(got), got)
@@ -90,6 +90,95 @@ func TestResolveWatchRootsDiscoversGoDirs(t *testing.T) {
 		if !want[p] {
 			t.Errorf("unexpected watch root: %s", p)
 		}
+	}
+}
+
+func TestResolveWatchRootsUsesModuleRootForSubpackage(t *testing.T) {
+	dir := t.TempDir()
+	must := func(p string, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(filepath.Join(dir, "go.mod"), "module devrunnertest\n\ngo 1.26\n")
+	must(filepath.Join(dir, "cmd", "demo", "main.go"), "package main\nfunc main() {}\n")
+	must(filepath.Join(dir, "pkg", "lib", "lib.go"), "package lib\n")
+
+	r := New(Config{PackagePath: filepath.Join(dir, "cmd", "demo")})
+	got, err := r.resolveWatchRoots()
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+
+	want := map[string]bool{
+		filepath.Join(dir, "cmd", "demo"): true,
+		filepath.Join(dir, "pkg", "lib"):  true,
+	}
+	for _, p := range got {
+		delete(want, p)
+	}
+	if len(want) > 0 {
+		t.Errorf("missing module watch roots: %v from %v", want, got)
+	}
+}
+
+func TestBuildKeepsRelativeOutputAtCallerWorkingDirectory(t *testing.T) {
+	dir := setupTempModule(t, "package main\nfunc main() {}\n")
+	sub := filepath.Join(dir, "cmd", "demo")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(dir, "main.go"), filepath.Join(sub, "main.go")); err != nil {
+		t.Fatal(err)
+	}
+
+	oldWd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(oldWd) })
+
+	out := filepath.Join("bin", "app")
+	if isWindows() {
+		out += ".exe"
+	}
+	r := New(Config{PackagePath: filepath.Join("cmd", "demo"), OutputPath: out})
+	if err := r.build(); err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, out)); err != nil {
+		t.Fatalf("expected output at module working dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(sub, out)); !os.IsNotExist(err) {
+		t.Fatalf("unexpected output inside package dir: %v", err)
+	}
+}
+
+func TestBuildArgsForRuntimeAddsStaticLinkingOnWindows(t *testing.T) {
+	got := BuildArgsForRuntime(nil)
+	if isWindows() {
+		if len(got) != 1 || got[0] != "-ldflags=-extldflags=-static" {
+			t.Fatalf("BuildArgsForRuntime(nil) = %v", got)
+		}
+		return
+	}
+	if len(got) != 0 {
+		t.Fatalf("BuildArgsForRuntime(nil) = %v, want no-op off Windows", got)
+	}
+}
+
+func TestBuildArgsForRuntimePreservesCustomLdflags(t *testing.T) {
+	extra := []string{"-trimpath", "-ldflags=-s -w"}
+	got := BuildArgsForRuntime(extra)
+	if strings.Join(got, "|") != strings.Join(extra, "|") {
+		t.Fatalf("BuildArgsForRuntime(%v) = %v", extra, got)
 	}
 }
 

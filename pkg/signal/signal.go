@@ -14,7 +14,10 @@
 // order the first dirty mark arrived.
 package signal
 
-import "sync"
+import (
+	"os"
+	"sync"
+)
 
 // Signal is a mutable reactive container. Constructing one with [New]
 // is the canonical entry point; the zero value of Signal is unusable
@@ -24,6 +27,7 @@ type Signal[T any] struct {
 	value T
 	equal func(a, b T) bool
 	subs  []*subscription
+	name  string
 }
 
 type subscription struct {
@@ -48,6 +52,9 @@ func New[T any](initial T, opts ...Option[T]) *Signal[T] {
 	s := &Signal[T]{value: initial}
 	for _, o := range opts {
 		o(s)
+	}
+	if s.name != "" {
+		Register(s)
 	}
 	return s
 }
@@ -96,6 +103,12 @@ func (s *Signal[T]) Set(v T) {
 	s.mu.Unlock()
 
 	dispatch(snapshot)
+
+	if s.name != "" && os.Getenv("GALE_DEV") == "1" {
+		if stateFile := os.Getenv("GALE_STATE_FILE"); stateFile != "" {
+			triggerAutoSave(stateFile)
+		}
+	}
 }
 
 // Update reads the current value, applies fn, and writes the result.

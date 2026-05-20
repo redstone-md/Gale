@@ -58,11 +58,11 @@ func TestParseHexInvalid(t *testing.T) {
 		"#00000",
 		"#0000000",
 		"#000000000",
-		"000000",         // missing leading hash
-		"#gggggg",        // non-hex digits
-		"#zzz",           // non-hex digits short form
-		"#12 456",        // space inside
-		"##ffffff",       // double hash
+		"000000",   // missing leading hash
+		"#gggggg",  // non-hex digits
+		"#zzz",     // non-hex digits short form
+		"#12 456",  // space inside
+		"##ffffff", // double hash
 	}
 	for _, s := range bad {
 		t.Run(s, func(t *testing.T) {

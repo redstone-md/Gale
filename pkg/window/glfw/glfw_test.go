@@ -3,9 +3,9 @@ package glfw_test
 import (
 	"testing"
 
-	"github.com/gale-ui/gale/pkg/window"
+	"github.com/redstone-md/Gale/pkg/window"
 	// Import for side-effects: the init function must register the backend.
-	_ "github.com/gale-ui/gale/pkg/window/glfw"
+	_ "github.com/redstone-md/Gale/pkg/window/glfw"
 )
 
 func TestImportRegistersBackend(t *testing.T) {

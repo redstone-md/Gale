@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/gale-ui/gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/style"
 )
 
 const eps = 0.001

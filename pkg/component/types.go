@@ -8,9 +8,9 @@
 package component
 
 import (
-	"github.com/gale-ui/gale/pkg/layout"
-	"github.com/gale-ui/gale/pkg/style"
-	"github.com/gale-ui/gale/pkg/text"
+	"github.com/redstone-md/Gale/pkg/layout"
+	"github.com/redstone-md/Gale/pkg/style"
+	"github.com/redstone-md/Gale/pkg/text"
 )
 
 // Node is the retained representation of a UI element. It is mutated
@@ -41,7 +41,33 @@ type Node struct {
 	// nodes whose intrinsic size cannot be derived from style. Most
 	// callers leave this nil; it is set by the [Text] builder.
 	Measure func(c layout.Constraints) layout.Size
+
+	// --- Accessibility --------------------------------------------------
+
+	// A11yRole configures the semantic role of the component for screen readers.
+	A11yRole Role
+	// A11yLabel is the screen reader text spoken for this component.
+	A11yLabel string
+	// A11yHint describes what happens when activating the component.
+	A11yHint string
+	// A11yValue holds the current value of the component (e.g. checkbox state).
+	A11yValue string
 }
+
+// Role defines the semantic role of a node for screen readers.
+type Role string
+
+const (
+	RoleNone       Role = ""
+	RoleButton     Role = "button"
+	RoleCheckbox   Role = "checkbox"
+	RoleTextInput  Role = "textinput"
+	RoleStaticText Role = "statictext"
+	RoleHeading    Role = "heading"
+	RoleImage      Role = "image"
+	RoleLink       Role = "link"
+	RoleDialog     Role = "dialog"
+)
 
 // TextContent describes a text leaf.
 type TextContent struct {
