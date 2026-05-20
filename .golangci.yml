@@ -1,0 +1,43 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - misspell
+    - gosec
+    - revive
+    - copyloopvar
+    - bodyclose
+    - durationcheck
+    - errorlint
+    - exhaustive
+    - prealloc
+    - unconvert
+    - unparam
+  settings:
+    revive:
+      severity: warning
+      rules:
+        - name: exported
+          disabled: false
+        - name: var-naming
+        - name: package-comments
+        - name: indent-error-flow
+        - name: error-return
+        - name: error-strings
+        - name: receiver-naming
+    gosec:
+      excludes:
+        - G104 # Errors unhandled — covered by errcheck
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
