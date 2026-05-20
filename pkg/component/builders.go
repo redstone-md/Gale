@@ -3,6 +3,7 @@ package component
 import (
 	"github.com/gale-ui/gale/pkg/layout"
 	"github.com/gale-ui/gale/pkg/style"
+	"github.com/gale-ui/gale/pkg/text"
 )
 
 // Container builds a flexible box without an opinion on direction.
@@ -126,26 +127,26 @@ func Spacer() *Node {
 	return &Node{Style: style.Style{FlexGrow: 1}}
 }
 
-// textMeasureFn returns a layout-engine measure function that computes
-// a coarse intrinsic size for a text leaf. The renderer replaces this
-// estimate with shaped glyph metrics when it lands; until then, the
-// estimate uses average advance width as a function of font size.
+// textMeasureFn returns a layout-engine measure function that runs
+// real glyph shaping through the [text] package. The closure captures
+// the resolved font so the layout pass does not have to look it up on
+// every measure call.
 func textMeasureFn(value string, ts TextStyle) func(c layout.Constraints) layout.Size {
+	f := resolveFont(ts)
 	return func(c layout.Constraints) layout.Size {
 		size := ts.Size
 		if size <= 0 {
 			size = 14
 		}
-		// Rough average glyph advance: 0.55em for proportional fonts.
-		approxWidth := float32(len(value)) * size * 0.55
-		if c.MaxWidth > 0 && approxWidth > c.MaxWidth {
-			approxWidth = c.MaxWidth
+		req := text.ShapeRequest{
+			Text:       value,
+			Size:       size,
+			Weight:     int(ts.Weight),
+			LineHeight: ts.LineHeight,
+			MaxWidth:   c.MaxWidth,
 		}
-		lineHeight := ts.LineHeight
-		if lineHeight == 0 {
-			lineHeight = size * 1.2
-		}
-		return layout.Size{Width: approxWidth, Height: lineHeight}
+		m := f.Measure(req)
+		return layout.Size{Width: m.Width, Height: m.Height}
 	}
 }
 

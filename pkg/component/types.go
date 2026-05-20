@@ -10,6 +10,7 @@ package component
 import (
 	"github.com/gale-ui/gale/pkg/layout"
 	"github.com/gale-ui/gale/pkg/style"
+	"github.com/gale-ui/gale/pkg/text"
 )
 
 // Node is the retained representation of a UI element. It is mutated
@@ -50,13 +51,18 @@ type TextContent struct {
 
 // TextStyle is the typography for a text leaf. The renderer consumes
 // these values directly; the layout engine only reads Size, LineHeight,
-// and Family to estimate intrinsic size during the measure pass.
+// and Family/Font to compute intrinsic size during the measure pass.
+//
+// Font is optional. When nil the package-level [DefaultFont] is used,
+// which lazily loads the embedded Go typeface from x/image. Pass an
+// explicit Font value to opt into a different family per text leaf.
 type TextStyle struct {
 	Color      style.Color
 	Size       float32
 	LineHeight float32
 	Weight     TextWeight
 	Family     string
+	Font       *text.Font
 }
 
 // TextWeight selects font weight on the standard CSS scale where 400 is

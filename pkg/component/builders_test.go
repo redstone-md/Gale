@@ -94,12 +94,14 @@ func TestTextNodeShape(t *testing.T) {
 func TestTextMeasureUsesSizeAndLength(t *testing.T) {
 	n := Text("hello", TextStyle{Size: 20})
 	s := n.Measure(layout.Constraints{MaxWidth: 1000, MaxHeight: 1000})
-	// approxWidth = 5 * 20 * 0.55 = 55, lineHeight = 24
-	if s.Width < 50 || s.Width > 60 {
-		t.Errorf("approx width unexpected: %v", s.Width)
+	// Real shaping with the Go font at 20px sits around 43–55 wide for
+	// "hello"; the exact value depends on glyph advances. Sanity-check
+	// the ballpark and assert monotonic scaling further down.
+	if s.Width < 30 || s.Width > 70 {
+		t.Errorf("width out of plausible range: %v", s.Width)
 	}
-	if s.Height < 22 || s.Height > 26 {
-		t.Errorf("approx line height unexpected: %v", s.Height)
+	if s.Height < 20 || s.Height > 30 {
+		t.Errorf("line height out of plausible range: %v", s.Height)
 	}
 }
 
