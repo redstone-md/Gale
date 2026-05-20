@@ -6,9 +6,27 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
+
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
 
 // setupTempModule creates a standalone Go module in a fresh temp dir
 // so go-build invocations inside that dir do not consult the outer
@@ -203,7 +221,7 @@ func TestRunRebuildsOnFileChange(t *testing.T) {
 
 	source := filepath.Join(dir, "main.go")
 
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr lockedBuffer
 	r := New(Config{
 		PackagePath: dir,
 		OutputPath:  bin,
@@ -256,7 +274,7 @@ func TestRunRebuildsOnFileChange(t *testing.T) {
 func TestRunContextCancellationStops(t *testing.T) {
 	dir := setupTempModule(t, "package main\nfunc main(){}\n")
 
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr lockedBuffer
 	bin := filepath.Join(dir, "out")
 	if isWindows() {
 		bin += ".exe"
@@ -289,7 +307,7 @@ func TestRunContextCancellationStops(t *testing.T) {
 func TestRunBuildFailureDoesNotCrash(t *testing.T) {
 	dir := setupTempModule(t, "package main\nfunc main() { invalid go syntax }\n")
 
-	var stdout, stderr bytes.Buffer
+	var stdout, stderr lockedBuffer
 	bin := filepath.Join(dir, "out")
 	r := New(Config{
 		PackagePath: dir,
