@@ -4,6 +4,7 @@ import (
 	"github.com/gale-ui/gale/pkg/component"
 	"github.com/gale-ui/gale/pkg/layout"
 	"github.com/gale-ui/gale/pkg/style"
+	"github.com/gale-ui/gale/pkg/text"
 )
 
 // Build flattens a laid-out tree into the ordered draw command stream a
@@ -69,6 +70,10 @@ func walk(n *layout.Node, list *DrawList) {
 		if size <= 0 {
 			size = 14
 		}
+		font := ts.Font
+		if font == nil {
+			font = text.DefaultFont()
+		}
 		list.Append(Command{
 			Kind:       CmdText,
 			Box:        box,
@@ -77,6 +82,7 @@ func walk(n *layout.Node, list *DrawList) {
 			TextWeight: uint16(ts.Weight),
 			TextColor:  fill,
 			TextFamily: ts.Family,
+			TextFont:   font,
 		})
 	}
 

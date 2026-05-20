@@ -12,6 +12,7 @@ package render
 import (
 	"github.com/gale-ui/gale/pkg/layout"
 	"github.com/gale-ui/gale/pkg/style"
+	"github.com/gale-ui/gale/pkg/text"
 )
 
 // CommandKind enumerates the draw operations a [Renderer] must support.
@@ -46,6 +47,12 @@ type Command struct {
 	TextWeight uint16
 	TextColor  style.Color
 	TextFamily string
+	// TextFont is the resolved font used for shaping and rasterisation.
+	// Backends that prefer family-based lookup may consult TextFamily
+	// instead; pure-Go backends use TextFont directly to avoid a second
+	// lookup. TextFont is never nil for CmdText commands emitted by
+	// [Build].
+	TextFont *text.Font
 }
 
 // DrawList is the ordered stream of draw commands produced for a single
